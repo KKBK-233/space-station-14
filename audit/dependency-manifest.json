@@ -1,0 +1,15 @@
+{
+  "dependencies": [
+    {
+      "package": "SpaceWizards.HttpListener",
+      "version": "0.2.0",
+      "declared_in": "RobustToolbox/Directory.Packages.props",
+      "package_metadata_url": "https://api.nuget.org/v3-flatcontainer/spacewizards.httplistener/0.2.0/spacewizards.httplistener.0.2.0.nupkg",
+      "source_repository": "https://github.com/space-wizards/SpaceWizards.HttpListener",
+      "source_commit_from_nuspec": "ce3c23aa3ac0f9fe02bee5b9238976b588e835fb",
+      "materialized_path": "audit/dependencies/SpaceWizards.HttpListener",
+      "license": "MIT",
+      "purpose": "补充上轮 HTTP 慢连接候选的底层超时实现证据；不改变实际构建的 NuGet 引用"
+    }
+  ]
+}

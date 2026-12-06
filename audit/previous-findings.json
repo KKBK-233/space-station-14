@@ -1,0 +1,501 @@
+{
+  "note": "上一轮均为静态分析，以下内容是待证伪或确认的候选，不代表已经运行复现。",
+  "runs": {
+    "engine": "wfr_3ab9bbbce9f570ff98143dea69f1fc6c72ab6014928580e83106674baa203fec",
+    "content": "wfr_58ada5ced7a72e520cf5b5d04725ed81b91e7365d1657f4b44bc1d8418997afd"
+  },
+  "findings": [
+    {
+      "repository": "RobustToolbox",
+      "id": "acf_9514e278f72997dfb0e34db9e84dfc02",
+      "title": "普通玩家可在未配置 Toolshed 控制器时删除全局实体",
+      "severity": {
+        "level": "high",
+        "rationale": "在引擎 fail-open 状态下，普通玩家跨越管理边界并破坏整个共享对局，造成显著可重复中断。",
+        "change_conditions": "若配套内容在接收玩家命令前安装有效控制器并拒绝 `entities` 与 `delete`，该路径不可达；若仅影响可快速恢复的测试实例可下调。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "引擎内调用链和 fail-open 默认明确；配套 SS14 内容仓库缺失，故实际配套部署是否安装控制器仍未知。"
+      },
+      "summary": "远程控制台命令未匹配传统命令时直接进入 Toolshed。`ActivePermissionController` 在当前引擎仓库没有赋值且为空时默认允许；普通玩家可执行 `entities | delete`，让服务端枚举并删除当前全部实体。配套内容可在初始化时安装控制器，但目标内容源码未提供，具体部署可达性未知。",
+      "locations": [
+        {
+          "path": "Robust.Shared/Network/Messages/MsgConCmd.cs",
+          "start_line": 8,
+          "end_line": 17
+        },
+        {
+          "path": "Robust.Server/Console/ServerConsoleHost.cs",
+          "start_line": 102,
+          "end_line": 147
+        },
+        {
+          "path": "Robust.Server/Console/ServerConsoleHost.cs",
+          "start_line": 205,
+          "end_line": 214
+        },
+        {
+          "path": "Robust.Shared/Toolshed/ToolshedManager.Permissions.cs",
+          "start_line": 19,
+          "end_line": 31
+        },
+        {
+          "path": "Robust.Shared/Toolshed/Commands/Entities/EntitiesCommand.cs",
+          "start_line": 8,
+          "end_line": 27
+        },
+        {
+          "path": "Robust.Shared/Toolshed/Commands/Entities/DeleteCommand.cs",
+          "start_line": 6,
+          "end_line": 21
+        }
+      ],
+      "remediation": "服务端初始化时强制把 `IConGroupController` 或等价 fail-closed 控制器赋给 `ToolshedManager.ActivePermissionController`；玩家会话存在而控制器为空时必须拒绝。启动远程控制台前断言控制器已安装，并以非回环普通玩家测试 `entities | delete` 和补全接口均被拒绝。"
+    },
+    {
+      "repository": "RobustToolbox",
+      "id": "acf_52416aecae4f5bffb29c0a9d3a7331bf",
+      "title": "普通玩家可用畸形 Transfer 头放大异常日志并耗尽磁盘",
+      "severity": {
+        "level": "high",
+        "rationale": "已认证普通玩家可用极小输入持续放大主线程错误日志与默认同步文件写入，可能耗尽磁盘或显著中断共享服务。",
+        "change_conditions": "关闭文件日志、严格日志限速/限容或启用 `transfer.http=true` 会降低影响；运行复现若证明速率不足以显著影响服务，可下调为 Medium。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "解析越界、数组归还顺序、不断线的回调异常处理及默认日志链均在主仓可见；未做运行吞吐复现。"
+      },
+      "summary": "`MsgTransferData` 只验证外层长度，不验证 10/11 字节内部头。短帧或越界 key 在回调中抛异常，发生在池数组归还之前；`NetManager` 逐包记录完整堆栈且不断线。默认 Lidgren 传输和文件日志配置下，普通玩家可反复触发同步日志 I/O、日志增长和分配压力。",
+      "locations": [
+        {
+          "path": "Robust.Server/Network/Transfer/ServerTransferManager.cs",
+          "start_line": 35,
+          "end_line": 55
+        },
+        {
+          "path": "Robust.Shared/Network/Messages/Transfer/MsgTransferData.cs",
+          "start_line": 19,
+          "end_line": 29
+        },
+        {
+          "path": "Robust.Shared/Network/Transfer/BaseTransferImpl.cs",
+          "start_line": 111,
+          "end_line": 128
+        },
+        {
+          "path": "Robust.Shared/Network/Transfer/TransferImplLidgren.cs",
+          "start_line": 57,
+          "end_line": 74
+        },
+        {
+          "path": "Robust.Shared/Network/NetManager.cs",
+          "start_line": 1155,
+          "end_line": 1162
+        },
+        {
+          "path": "Robust.Shared/Log/FileLogHandler.cs",
+          "start_line": 26,
+          "end_line": 29
+        }
+      ],
+      "remediation": "在读取或解析前验证固定头至少 10 字节；Start 帧至少 11 字节且 key 长度不超过剩余数据，并限制合法 flags/opcode。使用 `try/finally` 归还未移交的池数组；协议错误应断开连接，并对重复处理器异常日志限速/聚合及设置日志轮转上限。"
+    },
+    {
+      "repository": "RobustToolbox",
+      "id": "acf_1f2033511d410f5c205ca588177c7930",
+      "title": "普通玩家可用远未来 `SourceTick` 耗尽服务端内存",
+      "severity": {
+        "level": "high",
+        "rationale": "普通玩家从默认游戏连接即可造成共享服务显著、可重复的长期资源耗尽。",
+        "change_conditions": "若加入严格未来 tick 窗口、每连接/全局队列硬上限及断线清理，风险可消除；若未检出的传输层存在严格且足够低的消息配额，严重性可下调。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "主仓源码完整证明攻击者字段、无条件入队、到期条件和断线不清理；未做运行复现且 Lidgren 子模块未检出。"
+      },
+      "summary": "已认证普通玩家可发送极小的 `MsgEntity`，把 `SourceTick` 设为 `uint.MaxValue`。服务端无条件将消息加入无界全局优先队列；正常服务器寿命内不会出队，玩家断线也不清理，持续发送可导致 GC 压力、卡顿或 OOM。",
+      "locations": [
+        {
+          "path": "Robust.Shared/Network/Messages/MsgEntity.cs",
+          "start_line": 24,
+          "end_line": 41
+        },
+        {
+          "path": "Robust.Server/GameObjects/ServerEntityManager.cs",
+          "start_line": 144,
+          "end_line": null
+        },
+        {
+          "path": "Robust.Server/GameObjects/ServerEntityManager.cs",
+          "start_line": 170,
+          "end_line": 175
+        },
+        {
+          "path": "Robust.Server/GameObjects/ServerEntityManager.cs",
+          "start_line": 222,
+          "end_line": 243
+        },
+        {
+          "path": "Robust.Server/GameObjects/ServerEntityManager.cs",
+          "start_line": 287,
+          "end_line": 298
+        }
+      ],
+      "remediation": "在入队前拒绝无效类型，并把客户端 `SourceTick` 限制在相对当前 tick 的小窗口；为每个通道及全局队列设置硬上限和速率限制，断线时移除该通道的所有待处理消息。"
+    },
+    {
+      "repository": "RobustToolbox",
+      "id": "acf_73176b1e90d8c3349849a115ac16c465",
+      "title": "错误 Watchdog 请求可把真实管理令牌写入详细日志",
+      "severity": {
+        "level": "medium",
+        "rationale": "在明确前提下，低权限日志读者获得可复用管理凭据和关服能力；纯公网攻击者不能从响应读回令牌，影响和可能性受限。",
+        "change_conditions": "若所有 Verbose 日志读者本就有等价 Watchdog 管理权，则没有新增能力，可降为 Informational；若日志暴露给更低信任租户，风险上升。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "源码明确把真实 token 作为日志参数并显示成功 token 的关服 sink；部署前提明确且不影响缺陷确定性。"
+      },
+      "summary": "配置非空 `watchdog.token` 且启用 Verbose 时，未认证的错误 `/update` 或 `/shutdown` 请求会让日志同时记录提交值和真实 `_watchdogToken`。能读取这些日志但无管理权限的主体可复用令牌关服或伪造更新请求。",
+      "locations": [
+        {
+          "path": "Robust.Server/ServerStatus/WatchdogApi.cs",
+          "start_line": 59,
+          "end_line": 72
+        },
+        {
+          "path": "Robust.Server/ServerStatus/WatchdogApi.cs",
+          "start_line": 132,
+          "end_line": 151
+        },
+        {
+          "path": "Robust.Server/ServerStatus/WatchdogApi.cs",
+          "start_line": 154,
+          "end_line": 175
+        },
+        {
+          "path": "Robust.Shared/CVars.cs",
+          "start_line": 880,
+          "end_line": 896
+        },
+        {
+          "path": "Robust.Shared/CVars.cs",
+          "start_line": 967,
+          "end_line": 968
+        }
+      ],
+      "remediation": "从两条认证失败日志中彻底移除真实 token 和完整提交值，只记录固定消息、端点与安全的请求关联标识。检查结构化日志属性不会携带 confidential 配置；轮换已经写入持久或集中日志的令牌。"
+    },
+    {
+      "repository": "RobustToolbox",
+      "id": "acf_42c4f09b24c1a5b864ddadb400d9e4cb",
+      "title": "未认证慢速 `/download` 请求可阻断全部 StatusHost 接口",
+      "severity": {
+        "level": "medium",
+        "rationale": "少量未认证连接可阻断 HTTP 状态、客户端内容下载和管理回调，但未证明直接停止既有 UDP 对局。",
+        "change_conditions": "若 HttpListener 0.2.0 或强制反代具有足够短且不可绕过的读写超时，风险可降低或否定；若该入口对所有新玩家和关键恢复流程不可替代，影响可能更高。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "medium",
+        "rationale": "主仓完整证明公开绑定、5 个全局槽及无应用超时读写；依赖源码/包缓存缺失，不能排除底层强制超时。"
+      },
+      "summary": "StatusHost 默认公开并以全局 5 槽信号量处理所有请求。未认证 `/download` 在占槽后无取消令牌或应用层截止时间地读取请求体和写大响应；约 5 个慢连接即可阻断状态、下载和同宿主 Watchdog 处理。",
+      "locations": [
+        {
+          "path": "Robust.Shared/CVars.cs",
+          "start_line": 722,
+          "end_line": 738
+        },
+        {
+          "path": "Robust.Server/ServerStatus/StatusHost.cs",
+          "start_line": 120,
+          "end_line": 170
+        },
+        {
+          "path": "Robust.Server/ServerStatus/StatusHost.cs",
+          "start_line": 174,
+          "end_line": 180
+        },
+        {
+          "path": "Robust.Server/ServerStatus/StatusHost.Acz.cs",
+          "start_line": 120,
+          "end_line": 205
+        },
+        {
+          "path": "Robust.Server/ServerStatus/StatusHost.Acz.cs",
+          "start_line": 270,
+          "end_line": 300
+        }
+      ],
+      "remediation": "将直接 StatusHost 绑定限制到回环并强制使用配置了请求头、请求体、空闲和上游响应超时的反向代理；应用内为整个请求建立截止时间并传给所有读写。给 `/download` 使用独立并发池，避免耗尽状态和 Watchdog 槽位，并验证合理的 `Content-Length`。"
+    },
+    {
+      "repository": "RobustToolbox",
+      "id": "acf_7884b80b08dec91b9ea569f6e3b15ace",
+      "title": "撤销 `vv` 权限后玩家仍可通过旧会话修改服务端对象",
+      "severity": {
+        "level": "medium",
+        "rationale": "攻击者必须先合法持有管理权限并打开目标会话；撤权后的新增能力限于既有会话对象，但仍违反权限撤销并可影响对局或管理状态。",
+        "change_conditions": "若权限系统在撤销 `vv` 时保证断线或关闭全部 VV 会话，则不可利用；关键全局对象的广泛写权限可能提高影响。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "引擎源码明确只在创建时授权，后续操作未复核，断线才清理；配套内容是否在撤权时强制断线未知。"
+      },
+      "summary": "旧式 ViewVariables 只在创建会话时检查 `vv` 权限。会话建立后，读取和修改消息仅校验 `SessionId` 属于当前用户；如果撤权不伴随断线，玩家可继续读取既有对象并通过反射 setter 或字段写入修改状态。",
+      "locations": [
+        {
+          "path": "Robust.Server/ViewVariables/ServerViewVariablesManager.cs",
+          "start_line": 53,
+          "end_line": 77
+        },
+        {
+          "path": "Robust.Server/ViewVariables/ServerViewVariablesManager.cs",
+          "start_line": 79,
+          "end_line": 119
+        },
+        {
+          "path": "Robust.Server/ViewVariables/ServerViewVariablesManager.cs",
+          "start_line": 122,
+          "end_line": 137
+        },
+        {
+          "path": "Robust.Server/ViewVariables/ServerViewVariablesManager.cs",
+          "start_line": 253,
+          "end_line": 258
+        },
+        {
+          "path": "Robust.Server/ViewVariables/Traits/ViewVariablesTraitMembers.cs",
+          "start_line": 167,
+          "end_line": 203
+        }
+      ],
+      "remediation": "在每个旧式 VV 读取、修改及相对会话入口按消息通道重新取得玩家并检查当前 `CanCommand(player, \"vv\")`；失败时拒绝并关闭该用户全部 VV 会话。订阅权限变更事件，在撤销时立即失效会话。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_38d92e40ae2c9ce00f6be2d6b38f122d",
+      "title": "普通玩家可用动词类型列表放大错误日志",
+      "severity": {
+        "level": "medium",
+        "rationale": "单个已认证玩家可重复制造与列表元素数线性增长的 CPU、日志 I/O 与磁盘压力，造成共享服务降级；单包最大倍数受未知引擎消息上限约束。",
+        "change_conditions": null,
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "网络集合、循环和逐项 `Log.Error` 由源码直接证明；具体消息总长上限未能核对。"
+      },
+      "summary": "普通玩家可在 `RequestServerVerbsEvent.VerbTypes` 中放入任意数量的未知短名称；服务端逐项线性搜索类型并为每个无效元素写一条错误日志，没有内容层数量上限或请求限频。",
+      "locations": [
+        {
+          "path": "Content.Shared/Verbs/VerbEvents.cs",
+          "start_line": 10,
+          "end_line": 35
+        },
+        {
+          "path": "Content.Server/Verbs/VerbSystem.cs",
+          "start_line": 28,
+          "end_line": 64
+        }
+      ],
+      "remediation": "将类型数量限制到服务端实际类别数，使用预建名称字典，未知名称只做一次限频汇总日志，并按会话限制动词请求速率。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_baf2fc3cb6eac6aea0a1936cd2e377d6",
+      "title": "撤销 Fun 权限后仍可触发高成本爆炸预览",
+      "severity": {
+        "level": "medium",
+        "rationale": "撤权后的低权限会话可重复造成 tick、内存与网络压力；单次算法有上限且仅生成预览，攻击者还必须曾获 Fun 权限。",
+        "change_conditions": null,
+        "cvss": null
+      },
+      "confidence": {
+        "level": "medium",
+        "rationale": "权限生命周期和高成本同步路径由源码证明，但未运行基准量化实际服务降级。"
+      },
+      "summary": "曾具有 `Fun` 并打开 `explosionui` 的会话在撤权后仍可向已打开 EUI 重复发送预览请求；处理器不复核权限或限频，并同步执行最高约 205,887 区域单元和 500 次迭代的洪泛及响应序列化。",
+      "locations": [
+        {
+          "path": "Content.Server/Administration/UI/SpawnExplosionEui.cs",
+          "start_line": 24,
+          "end_line": 42
+        },
+        {
+          "path": "Content.Server/Explosion/EntitySystems/ExplosionSystem.TileFill.cs",
+          "start_line": 147,
+          "end_line": 148
+        },
+        {
+          "path": "Content.Shared/CCVar/CCVars.Explosion.cs",
+          "start_line": 39,
+          "end_line": 57
+        }
+      ],
+      "remediation": "每次预览计算前要求当前 `AdminFlags.Fun`，撤权时关闭 EUI；另添加每会话速率/并发限制和服务端参数上限。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_251bed27134668f7640ec3e6b496b0e3",
+      "title": "非 FULL_RELEASE 服务端接受无界地图 Zstd 解压",
+      "severity": {
+        "level": "medium",
+        "rationale": "普通会话在非标准自建构建中可造成大内存分配或高膨胀解压，导致显著服务降级或 OOM；标准发布打包明确排除此路径。",
+        "change_conditions": "若配套引擎证明该消息严格为 server-to-client、在内容解码前实施足够小的硬上限，或部署仅使用 FULL_RELEASE，则可降低或消除可达性。",
+        "cvss": null
+      },
+      "confidence": {
+        "level": "medium",
+        "rationale": "内容层注册和无界解码成立；消息方向、全局大小/速率限制位于未检出的 RobustToolbox。"
+      },
+      "summary": "非 `FULL_RELEASE` 构建在服务端注册本应只向客户端发送的 `MappingMapDataMessage`；其解码按客户端声明长度预分配内存，并用不限制总输出的 `CopyTo` 解压攻击者数据。",
+      "locations": [
+        {
+          "path": "Content.Server/Mapping/MappingManager.cs",
+          "start_line": 31,
+          "end_line": 34
+        },
+        {
+          "path": "Content.Shared/Mapping/MappingMapDataMessage.cs",
+          "start_line": 17,
+          "end_line": 33
+        },
+        {
+          "path": "Content.Packaging/ServerPackaging.cs",
+          "start_line": 101,
+          "end_line": 114
+        }
+      ],
+      "remediation": "不要在服务端注册单向地图回包；在分配和解压前对压缩长度与声明输出设置小型硬上限，使用真正限制总输出的有界流并核对实际长度。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_66b28d51cd9820c1d34e9c457cbbe653",
+      "title": "撤销管理员权限后仍保留远程观察摄像机",
+      "severity": {
+        "level": "medium",
+        "rationale": "撤权后的普通会话可持续观察预选目标周边，绕过普通可见性并泄露隐藏实体和玩家位置；攻击者必须曾获管理员权限。",
+        "change_conditions": null,
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "EUI 创建、视野订阅、权限变化事件和缺失的关闭订阅均由当前源码直接证明。"
+      },
+      "summary": "曾具有 `Admin` 并打开管理摄像机的会话在 deadmin 或权限撤销后仍保留摄像机实体和强制视野订阅，因为 `AdminCameraEui` 不监听权限变化，只有显式关闭或断线才清理。",
+      "locations": [
+        {
+          "path": "Content.Server/Administration/UI/AdminCameraEui.cs",
+          "start_line": 43,
+          "end_line": 90
+        },
+        {
+          "path": "Content.Server/Administration/Managers/AdminManager.cs",
+          "start_line": 77,
+          "end_line": 96
+        }
+      ],
+      "remediation": "让 `AdminCameraEui` 订阅 `IAdminManager.OnPermsChanged`，失去 `AdminFlags.Admin` 时立即关闭；创建摄像机前复核权限，并显式撤销视野订阅。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_889793b4906774a92311ff71388d8ac6",
+      "title": "普通玩家可绕过 T-ray 查看地板下设施",
+      "severity": {
+        "level": "medium",
+        "rationale": "默认可达的普通玩家可获得正常 PVS 内隐藏设施布局，形成持续作弊与对局信息泄露；不授予管理、文件或进程权限。",
+        "change_conditions": null,
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "客户端触发、服务端缺失授权、可见掩码写入及正常 T-ray 控制均在当前仓库中可追踪；底层 PVS 细节因子模块缺失。"
+      },
+      "summary": "已认证普通玩家可发送 `ShowSubfloorRequestEvent(true)`；服务端只检查附着实体具有 `EyeComponent`，随后把 `VisibilityFlags.Subfloor` 加入该会话的可见掩码，绕过服务端 T-ray 组件生命周期与沙盒/管理授权。",
+      "locations": [
+        {
+          "path": "Content.Server/SubFloor/SubFloorHideSystem.cs",
+          "start_line": 47,
+          "end_line": 69
+        },
+        {
+          "path": "Content.Client/Commands/DebugCommands.cs",
+          "start_line": 20,
+          "end_line": 29
+        },
+        {
+          "path": "Content.Shared/SubFloor/SharedSubFloorHideSystem.cs",
+          "start_line": 156,
+          "end_line": 159
+        }
+      ],
+      "remediation": "在服务端只为明确启用的沙盒会话或拥有适当 Debug/Mapping 权限的当前管理员接受 `ShowAll`；普通 T-ray 可见性继续只由服务端 `TRayScannerUserComponent` 生命周期授予，并在降权、换体和断线时清理。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_fd4a5093640041e536811001a5e55153",
+      "title": "建造收藏消息缺少业务数量上限",
+      "severity": {
+        "level": "low",
+        "rationale": "已认证玩家可在底层单包允许范围内增加分配、字符串解析、原型查询和哈希工作；最终持久化集合会收敛到有效唯一原型，限制了持续影响。",
+        "change_conditions": null,
+        "cvss": null
+      },
+      "confidence": {
+        "level": "medium",
+        "rationale": "内容层无界循环和重复业务遍历成立；实际单包与字符串限制位于缺失引擎，未运行复现。"
+      },
+      "summary": "客户端控制的收藏计数直接决定字符串解码循环和列表增长，完整反序列化后服务端又遍历全部元素做原型查询与去重；内容层没有数量、单项长度或请求频率上限。",
+      "locations": [
+        {
+          "path": "Content.Shared/Preferences/MsgUpdateConstructionFavorites.cs",
+          "start_line": 18,
+          "end_line": 26
+        },
+        {
+          "path": "Content.Server/Preferences/Managers/ServerPreferencesManager.cs",
+          "start_line": 352,
+          "end_line": 383
+        }
+      ],
+      "remediation": "在读取计数后立即强制非负且不超过明确的收藏业务上限，限制原型 ID 长度、使用 checked 计算，并对更新按会话限频。"
+    },
+    {
+      "repository": "space-station-14",
+      "id": "acf_534b2ac0ee0a9d2b9617c70ebe5a2643",
+      "title": "普通玩家可修改其他玩家乐器的最小音量",
+      "severity": {
+        "level": "low",
+        "rationale": "普通玩家可跨距离篡改已知/可见乐器的一个 byte 配置并触发同步，影响范围窄且不获得其他权限。",
+        "change_conditions": null,
+        "cvss": null
+      },
+      "confidence": {
+        "level": "high",
+        "rationale": "目标选择、缺失所有权检查、状态写入及 sibling 对照均在当前源码中直接可见。"
+      },
+      "summary": "`InstrumentSetMidiMinVolumeEvent` 接受客户端选择的乐器实体与音量；服务端只检查目标具有 `InstrumentComponent`，未像同系统其他事件那样验证发送者是当前演奏者，随后写入并同步组件。",
+      "locations": [
+        {
+          "path": "Content.Server/Instruments/InstrumentSystem.cs",
+          "start_line": 145,
+          "end_line": 154
+        },
+        {
+          "path": "Content.Shared/Instruments/SharedInstrumentComponent.cs",
+          "start_line": 74,
+          "end_line": 87
+        }
+      ],
+      "remediation": "与其他乐器事件一致，在写入前要求发送会话的附着实体等于当前乐器使用者；必要时验证对应 BUI 仍由该会话打开并按会话限频。"
+    }
+  ]
+}
