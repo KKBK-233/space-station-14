@@ -1,0 +1,45 @@
+{
+  "purpose": "同一快照中的 SS14 内容、配套引擎和全部递归子模块，供交叉安全审计",
+  "content_upstream_commit": "c435c2bc489a46f2a22b9017e7b72cca4bca7f48",
+  "audit_parent_commit": "b9029379191726dab83d5e797d4c007bed0d4992",
+  "content_baseline_only_change": "AGENTS.md",
+  "modules": [
+    {
+      "path": "RobustToolbox",
+      "commit": "df4fc30b8f2e6bbf6b3ad5bc01c97f4767db5da7",
+      "tree": "cf4fa79823abd8c433f24f7ed412bb2e21e0b3b0",
+      "origin": "https://github.com/space-wizards/RobustToolbox.git"
+    },
+    {
+      "path": "RobustToolbox/Lidgren.Network/Lidgren.Network",
+      "commit": "4a111ba2e392bc0adcf2b724999c40cbbaae4662",
+      "tree": "40b94891cd607cb25aee7eae1794c5373e19ccc6",
+      "origin": "https://github.com/space-wizards/lidgren-network-gen3.git"
+    },
+    {
+      "path": "RobustToolbox/Robust.LoaderApi",
+      "commit": "2b6a7db8d85166b345302e446a8492a213fc92aa",
+      "tree": "6a3b72acc9079262bb587b110c55fabb460dbeae",
+      "origin": "https://github.com/space-wizards/Robust.LoaderApi.git"
+    },
+    {
+      "path": "RobustToolbox/XamlX",
+      "commit": "8d9b5a8c670cf410308f85e3914373d848ccf698",
+      "tree": "36fde1b228e3eb6be660834427719b7b9ae4e058",
+      "origin": "https://github.com/space-wizards/XamlX"
+    },
+    {
+      "path": "RobustToolbox/cefglue",
+      "commit": "f8f5135dbcb6d1c1638043966d7a7c620676b5f8",
+      "tree": "51b593543e0247507020e47f6e83dcdee65005ee",
+      "origin": "https://github.com/space-wizards/cefglue.git"
+    }
+  ],
+  "verification": {
+    "method": "逐路径比较 Git 文件模式与 blob 对象哈希，未修改任何原始源码文件",
+    "source_file_count": 46997,
+    "remaining_gitlinks": 0,
+    "all_source_blobs_and_modes_match": true
+  },
+  "metadata_note": "原始 .gitmodules 作为来源记录保留；索引已无 gitlink，无需联网初始化子模块。此后新增的审计说明和复核材料不属于原始源码。"
+}
